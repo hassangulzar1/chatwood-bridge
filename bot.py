@@ -1,11 +1,31 @@
 import discord
 import requests
 import os
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 from discord.ext import commands
 
 BOT_TOKEN = os.environ["DISCORD_BOT_TOKEN"]
 ZAPIER_WEBHOOK = os.environ["ZAPIER_WEBHOOK_URL"]
 CHANNEL_ID = int(os.environ.get("DISCORD_CHANNEL_ID", "1521469619301253170"))
+PORT = int(os.environ.get("PORT", "8080"))
+
+# Simple health check server so Render keeps the process alive
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def log_message(self, format, *args):
+        pass  # silence request logs
+
+def run_health_server():
+    server = HTTPServer(("0.0.0.0", PORT), HealthHandler)
+    server.serve_forever()
+
+# Start health server in background thread
+threading.Thread(target=run_health_server, daemon=True).start()
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -19,15 +39,12 @@ async def on_ready():
 @bot.event
 async def on_message(message):
     if message.author.bot:
-        print(f"Ignoring bot message from {message.author}")
         return
 
     if not isinstance(message.channel, discord.Thread):
-        print(f"Skipping non-thread message in: {message.channel}")
         return
 
     if message.channel.parent_id != CHANNEL_ID:
-        print(f"Message in wrong channel: {message.channel.parent_id}")
         return
 
     post_id = str(message.channel.id)
